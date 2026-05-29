@@ -1572,12 +1572,14 @@ Expected: array of 3 seed rooms.
 
 ## Phase 6 — Frontend API layer
 
-### Task 14: Extend `lib/types.ts` with room/booking types
+### Task 14: Extend `lib/types/index.ts` with room/booking types
 
 **Files:**
-- Modify: `frontend/src/lib/types.ts`
+- Modify: `frontend/src/lib/types/index.ts`
 
-- [ ] **Step 1: Read current file** to see existing types and naming style — use `cat frontend/src/lib/types.ts` or read it in your editor.
+> **Note:** types live in a `types/` directory (`frontend/src/lib/types/index.ts`), not a flat `types.ts`. Imports like `@/lib/types` resolve through the index. Append to the index file — do **not** create a new `types.ts` (it would collide with the directory).
+
+- [ ] **Step 1: Read current file** to see existing types and the `PageResponse<T>` shape (specifically: it uses `data: T[]`, not `items`). Use the Read tool on `frontend/src/lib/types/index.ts`.
 
 - [ ] **Step 2: Append:**
 
@@ -1611,7 +1613,7 @@ export interface Booking {
 - [ ] **Step 4: Commit**
 
 ```bash
-git add frontend/src/lib/types.ts
+git add frontend/src/lib/types/index.ts
 git commit -m "feat(frontend): add Room and Booking types"
 ```
 
@@ -1890,7 +1892,7 @@ git commit -m "feat(frontend): add 회의실 and 회의실 관리 links to NavBa
 
 This is a self-contained CRUD page. List rooms in a table, edit inline or via modal, create via "+ 새 회의실" button. Use existing primitives (`Card`, `Button`, `Input`, `Badge` if present) from `@/components/ui/primitives` — read that module first to see what's available.
 
-- [ ] **Step 1: Read available primitives** — `cat frontend/src/components/ui/primitives.tsx` (or the index of that directory). Use whatever exists; do NOT introduce new UI primitives.
+- [ ] **Step 1: Read available primitives** — primitives live in the directory `frontend/src/components/ui/primitives/` (one file per primitive: `Button.tsx`, `Input.tsx`, `Card.tsx`, `Badge.tsx`, `Select.tsx`, etc.). List the directory and read whichever ones you'll use. Do NOT introduce new UI primitives.
 
 - [ ] **Step 2: Write `page.tsx`** with this rough shape:
 
@@ -2055,7 +2057,7 @@ export default function AttendeeMultiSelect({ value, onChange }: AttendeeMultiSe
     if (!query) { setResults([]); return }
     const handle = setTimeout(async () => {
       const page = await listEmployees({ search: query, pageSize: 8 })
-      setResults(page.items)
+      setResults(page.data)   // PageResponse<T> uses `data: T[]`, NOT `items`
     }, 200)
     return () => clearTimeout(handle)
   }, [query])
@@ -2100,7 +2102,7 @@ export default function AttendeeMultiSelect({ value, onChange }: AttendeeMultiSe
 }
 ```
 
-> **Note:** confirm `EmployeeSummary` has `id`, `fullName`, `department` fields (it does — see `types.ts`). Adjust if the actual response wrapper differs (`page.items` vs `page.data`).
+> **Note:** confirm `EmployeeSummary` has `id`, `fullName`, `department` fields (it does — see `frontend/src/lib/types/index.ts`). The `PageResponse<T>` wrapper uses `data: T[]` (NOT `items`) — already reflected above.
 
 - [ ] **Step 2: Type-check** and **commit**
 
@@ -2556,6 +2558,7 @@ export default function RoomFilterDropdown({
 
 ```tsx
 'use client'
+import { Fragment } from 'react'
 import { Booking } from '@/lib/types'
 import BookingBlock from './BookingBlock'
 
@@ -2611,8 +2614,10 @@ export default function WeekCalendar({
           {days.map((d, di) => {
             const key = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
             const dayBookings = byDate.get(key) ?? []
+            // Use React.Fragment with a key to silence the missing-key warning
+            // (raw <> fragments cannot take a key). Task 28 Step 5 gates on no console errors.
             return (
-              <>
+              <Fragment key={`col-${di}`}>
                 {HOURS.map(h => (
                   <button key={`${di}-${h}`} onClick={() => onCellClick(d, h)}
                           role="gridcell"
@@ -2623,7 +2628,7 @@ export default function WeekCalendar({
                   <BookingBlock key={b.id} booking={b} columnStart={di + 2}
                                 onClick={() => onBookingClick(b)} />
                 ))}
-              </>
+              </Fragment>
             )
           })}
         </div>
@@ -2873,3 +2878,4 @@ If anything is broken: fix and amend the relevant commit (or add a follow-up com
 - **PostgreSQL `text[]` and Hibernate.** First use in this codebase. If you see weird mapping errors, the most common fix is making sure `@JdbcTypeCode(SqlTypes.ARRAY)` + `@Column(columnDefinition = "text[]")` are both present on the field.
 - **Frontend timezone.** All UI assumes Asia/Seoul. ISO timestamps go to the API in UTC; display always converts back to KST.
 - **V14 migration collision.** If `feature/personal-calendar` lands first, renumber this migration to V15 — keep the constraint name `room_bookings_no_overlap` unchanged (referenced in service code).
+- **Two different test passwords (intentional).** The V12 seed users (`admin@test.com`, `employee@test.com`) have the bcrypt hash for `"password"` — used by the dev smoke-test `curl` in Task 13 and by the Playwright e2e in Task 29. The fresh users created in `RoomControllerTest`/`BookingControllerTest`/etc. via `IntegrationTestBase.createUser(...)` use the default `"Password1"`. Both are correct in context — do not "normalize" one to the other.
