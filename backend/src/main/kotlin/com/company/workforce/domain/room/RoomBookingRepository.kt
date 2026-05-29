@@ -27,9 +27,10 @@ interface RoomBookingRepository : JpaRepository<RoomBooking, UUID> {
         select distinct b from RoomBooking b
         join fetch b.room
         join fetch b.host
-        left join fetch b.attendees a
+        left join fetch b.attendees
         where b.startAt < :end and b.endAt > :start
-          and (b.host.id = :employeeId or a.id = :employeeId)
+          and (b.host.id = :employeeId
+               or exists (select 1 from b.attendees att where att.id = :employeeId))
         order by b.startAt asc
     """)
     fun findMineInRange(
