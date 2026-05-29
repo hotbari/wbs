@@ -63,7 +63,7 @@ frontend/src/
 ├── lib/hooks/
 │   ├── useRooms.ts                                      room queries + mutations
 │   └── useBookings.ts                                   booking queries + mutations (range fetch)
-├── lib/types.ts                                         (extend with Room, Booking types)
+├── lib/types/index.ts                                   (extend with Room, Booking types)
 ├── app/
 │   ├── bookings/page.tsx                                main calendar
 │   └── admin/rooms/page.tsx                             room master management
@@ -82,7 +82,7 @@ frontend/src/
 ### Frontend — modify
 ```
 frontend/src/components/layout/NavBar.tsx                add "회의실" and admin "회의실 관리" links
-frontend/src/lib/types.ts                                add Room, Booking types
+frontend/src/lib/types/index.ts                          add Room, Booking types
 ```
 
 ### Frontend — tests
