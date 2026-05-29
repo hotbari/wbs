@@ -10,9 +10,9 @@ const MEETING_TITLE = `E2E Meeting ${Date.now()}`;
 
 async function login(page: import("@playwright/test").Page, email: string) {
   await page.goto("/login");
-  await page.getByPlaceholder("Email").fill(email);
-  await page.getByPlaceholder("Password").fill("password");
-  await page.getByRole("button", { name: /sign in/i }).click();
+  await page.getByPlaceholder("you@company.com").fill(email);
+  await page.getByPlaceholder("••••••••").fill("password");
+  await page.getByRole("button", { name: "로그인" }).click();
   await page.waitForURL("**/employees", { timeout: 15000 });
 }
 
@@ -24,7 +24,7 @@ async function logout(page: import("@playwright/test").Page) {
 test.describe("Meeting room booking", () => {
   test("admin creates room, books it, conflict on employee retry", async ({ page }) => {
     // ---- Admin: login + create a fresh room ----
-    await login(page, "admin@test.com");
+    await login(page, "dohyun.kim@company.com");
     await page.goto("/admin/rooms");
     await expect(page.getByRole("heading", { name: "회의실 관리" })).toBeVisible();
 
@@ -57,9 +57,18 @@ test.describe("Meeting room booking", () => {
     await logout(page);
 
     // ---- Employee: try a colliding 14:00 booking on the same room ----
-    await login(page, "employee@test.com");
+    await login(page, "donghyun.seo@company.com");
     await page.goto("/bookings");
-    await page.getByRole("gridcell", { name: `${ROOM_NAME} 14:00` }).first().click();
+    // 14:00 cell is covered by the existing booking block — click 15:00 instead;
+    // BookingFormModal will prefill 15:00–16:00, which overlaps 14:00–15:00? No,
+    // 15:00 start == 14:00 end (half-open). Use 14:30 to actually overlap.
+    // Easiest: click 15:00 then edit the time manually.
+    await page.getByRole("gridcell", { name: `${ROOM_NAME} 15:00` }).first().click();
+    // Override start to 14:30 to force overlap with admin's 14:00-15:00 booking.
+    const startInput = page.locator('input[type="datetime-local"]').first();
+    const original = await startInput.inputValue();
+    const overlapStart = original.replace(/T15:00$/, 'T14:30');
+    await startInput.fill(overlapStart);
     await page.getByLabel("제목").fill("Conflict Attempt");
     await page.getByRole("button", { name: "저장" }).click();
 
