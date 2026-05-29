@@ -92,4 +92,31 @@ class BookingService(
         }
         return e
     }
+
+    @Transactional
+    fun update(id: UUID, req: UpdateBookingRequest, callerEmployeeId: UUID, isAdmin: Boolean): BookingResponse {
+        val b = bookings.findById(id).orElseThrow { NotFoundException("Booking not found") }
+        authorize(b, callerEmployeeId, isAdmin)
+
+        req.roomId?.let {
+            val room = rooms.findById(it).orElseThrow { NotFoundException("Room not found") }
+            require(room.isActive) { "비활성 회의실은 예약할 수 없습니다" }
+            b.room = room
+        }
+        req.title?.let { b.title = it }
+        req.memo?.let { b.memo = it }
+        req.startAt?.let { b.startAt = it }
+        req.endAt?.let { b.endAt = it }
+        validateRange(b.startAt, b.endAt)
+        req.attendeeIds?.let {
+            b.attendees.clear()
+            b.attendees.addAll(resolveAttendees(it))
+        }
+        b.updatedAt = Instant.now()
+        return try {
+            BookingResponse.from(bookings.saveAndFlush(b))
+        } catch (e: DataIntegrityViolationException) {
+            throw translateOrRethrow(e)
+        }
+    }
 }

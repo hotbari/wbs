@@ -114,4 +114,45 @@ class BookingConflictIntegrationTest : IntegrationTestBase() {
             .copy(attendeeIds = listOf(UUID.randomUUID()))
         assertThrows<IllegalArgumentException> { bookings.create(req, hostId) }
     }
+
+    @Test
+    fun `update into a conflicting range - 409`() {
+        val first = bookings.create(req(roomA, "2026-06-01T05:00:00Z", "2026-06-01T06:00:00Z"), hostId)
+        bookings.create(req(roomA, "2026-06-01T07:00:00Z", "2026-06-01T08:00:00Z"), hostId)
+        assertThrows<ConflictException> {
+            bookings.update(
+                first.id,
+                com.company.workforce.api.room.dto.UpdateBookingRequest(
+                    startAt = Instant.parse("2026-06-01T07:30:00Z"),
+                    endAt = Instant.parse("2026-06-01T08:30:00Z")
+                ),
+                hostId, false
+            )
+        }
+    }
+
+    @Test
+    fun `non-host non-admin cannot update`() {
+        val first = bookings.create(req(roomA, "2026-06-01T05:00:00Z", "2026-06-01T06:00:00Z"), hostId)
+        val other = createEmployee(employeeRepo, email = "other@test.com").id
+        assertThrows<com.company.workforce.api.common.ForbiddenException> {
+            bookings.update(
+                first.id,
+                com.company.workforce.api.room.dto.UpdateBookingRequest(title = "x"),
+                other, false
+            )
+        }
+    }
+
+    @Test
+    fun `admin can update other people's booking`() {
+        val first = bookings.create(req(roomA, "2026-06-01T05:00:00Z", "2026-06-01T06:00:00Z"), hostId)
+        val other = createEmployee(employeeRepo, email = "admin2@test.com").id
+        val updated = bookings.update(
+            first.id,
+            com.company.workforce.api.room.dto.UpdateBookingRequest(title = "edited"),
+            other, true
+        )
+        assertEquals("edited", updated.title)
+    }
 }
