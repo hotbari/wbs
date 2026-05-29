@@ -57,11 +57,13 @@ export default function NavBar() {
             <div className="flex items-center gap-4">
               <NavLink href="/employees">직원</NavLink>
               <NavLink href="/projects">프로젝트</NavLink>
+              <NavLink href="/bookings">회의실</NavLink>
               {isAdmin && (
                 <>
                   <NavLink href="/admin/allocations">할당</NavLink>
                   <NavLink href="/admin/skills">스킬</NavLink>
                   <NavLink href="/admin/dashboard">대시보드</NavLink>
+                  <NavLink href="/admin/rooms">회의실 관리</NavLink>
                 </>
               )}
             </div>

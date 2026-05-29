@@ -33,4 +33,8 @@ class GlobalExceptionHandler {
         }
         return mapOf("errors" to errors)
     }
+
+    @ExceptionHandler(IllegalArgumentException::class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    fun handleIllegalArgument(e: IllegalArgumentException) = mapOf("message" to (e.message ?: "Invalid request"))
 }

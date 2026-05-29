@@ -149,3 +149,26 @@ export interface ProjectHealth {
   overdueTaskCount: number
   completionPercent: number
 }
+
+export interface Room {
+  id: string
+  name: string
+  capacity: number
+  location: string | null
+  equipment: string[]
+  isActive: boolean
+}
+
+export interface PersonBrief { id: string; fullName: string }
+export interface RoomBrief { id: string; name: string }
+
+export interface Booking {
+  id: string
+  title: string
+  memo: string | null
+  startAt: string   // ISO instant
+  endAt: string
+  room: RoomBrief
+  host: PersonBrief
+  attendees: PersonBrief[]
+}
