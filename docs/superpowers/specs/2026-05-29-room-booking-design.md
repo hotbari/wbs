@@ -134,7 +134,7 @@ All endpoints are JWT-authenticated. Permissions noted per row.
 | GET | `/api/rooms` | `?capacityGte=&equipment=&active=true` | authenticated | 200 |
 | GET | `/api/rooms/{id}` | — | authenticated | 200, 404 |
 | POST | `/api/rooms` | `CreateRoomRequest` | ADMIN | 201, 400, 403 |
-| PUT | `/api/rooms/{id}` | `UpdateRoomRequest` | ADMIN | 200, 400, 403, 404 |
+| PATCH | `/api/rooms/{id}` | `UpdateRoomRequest` | ADMIN | 200, 400, 403, 404 |
 | DELETE | `/api/rooms/{id}` | — | ADMIN | 204, 403, 404 |
 
 `DELETE` sets `is_active=false`. Soft-deleted rooms are excluded from `GET /api/rooms` by default; `?active=false` lists deactivated ones for ADMIN review.
@@ -147,7 +147,7 @@ All endpoints are JWT-authenticated. Permissions noted per row.
 | GET | `/api/bookings/me` | `?start=ISO&end=ISO` | authenticated | 200, 400 |
 | GET | `/api/bookings/{id}` | — | authenticated | 200, 404 |
 | POST | `/api/bookings` | `CreateBookingRequest` | authenticated | 201, 400, 404, **409** |
-| PUT | `/api/bookings/{id}` | `UpdateBookingRequest` | host or ADMIN | 200, 400, 403, 404, **409** |
+| PATCH | `/api/bookings/{id}` | `UpdateBookingRequest` | host or ADMIN | 200, 400, 403, 404, **409** |
 | DELETE | `/api/bookings/{id}` | — | host or ADMIN | 204, 403, 404 |
 
 `GET /api/bookings` returns all bookings overlapping the `[start, end)` range (optionally filtered by room). `GET /api/bookings/me` returns bookings where the caller is host OR in `room_booking_attendees`.
@@ -225,24 +225,36 @@ BookingService.create() / update()
   ↓ PostgreSQL EXCLUDE constraint evaluates
   ↓ on violation: Hibernate throws ConstraintViolationException
                   (wrapped in DataIntegrityViolationException by Spring)
-  ↓ BookingService catches, throws BookingConflictException
-  ↓ GlobalExceptionHandler maps to 409
+  ↓ BookingService catches, throws ConflictException("해당 시간에 이미 다른 예약이 있어요")
+  ↓ existing GlobalExceptionHandler maps ConflictException → 409
 ```
 
-`BookingConflictException` is a new business exception in `api/common/Exceptions.kt`. `GlobalExceptionHandler.kt` gets one new `@ExceptionHandler` clause.
+**Reuse the existing `ConflictException` in `api/common/Exceptions.kt`** — `GlobalExceptionHandler` already maps it to 409. No new exception type or handler clause is needed. (The handler chain to inspect is: `DataAccessException` cause → `ConstraintViolationException` → check `constraintName == "no_overlap"` or message contains `"room_bookings"` — be explicit so unrelated constraint violations don't get masked as booking conflicts.)
 
 ### 7.3 Permission checks
 
-- Route-level (`SecurityConfig.kt`): `/api/rooms/**` POST/PUT/DELETE require `ROLE_ADMIN`.
-- Method-level (in `BookingService`): `update`/`delete` fetch the booking, then assert `authentication.principal.id == booking.host.id || hasRole("ADMIN")`. On failure, throw existing `ForbiddenException` → 403.
+The codebase enforces admin-only routes via **`@PreAuthorize("hasRole('ADMIN')")` on controller methods** (see existing `TaskController`, `AdminController`, `SkillController`). `SecurityConfig.kt` only does `permitAll` vs `authenticated`. Follow this convention:
+
+- `RoomController.create()`, `update()`, `delete()` → annotate with `@PreAuthorize("hasRole('ADMIN')")`. `RoomController` read endpoints (`GET`) remain plain `authenticated`.
+- `BookingService.update()` / `delete()` — host-or-admin check:
+  ```kotlin
+  // user is the resolved UserDetailsImpl from SecurityContext
+  // booking.host.id is an EMPLOYEE id (employees.id), not a user id
+  if (user.employeeId != booking.host.id && !isAdmin) {
+      throw ForbiddenException("권한이 없습니다")
+  }
+  ```
+  **Critical:** compare `user.employeeId` (NOT `user.id`). `User` and `Employee` are separate tables with distinct UUIDs (V12 seed: user `...0010` → employee `...0001`). `TaskController.update` already shows this pattern: `taskService.update(id, request, user.employeeId, isAdmin)`. Following the same shape in `BookingController` keeps the codebase uniform.
 
 ### 7.4 Service-level pre-validation
 
 Before reaching the DB:
-- `end_at > start_at` (rejects with 400 — DB CHECK is a safety net for direct SQL, but the API should give a clear field-level error).
-- `room.is_active == true` (400 if booking an inactive room).
-- All `attendeeIds` exist in `employees` (400 with list of missing IDs).
+- `end_at > start_at` — throw `IllegalArgumentException` (see below for handler).
+- `room.is_active == true` — throw `IllegalArgumentException` if inactive.
+- All `attendeeIds` exist in `employees` — throw `IllegalArgumentException` with list of missing IDs.
 - Allow a host to have overlapping bookings in *different* rooms (no check) — represents back-to-back meetings, double-booked humans, etc. The room is the constrained resource, not the person.
+
+**400 handler addition:** `GlobalExceptionHandler` currently only handles `MethodArgumentNotValidException` (bean-validation on `@Valid` DTOs) for 400 responses. Service-level semantic validation has no existing path. Add one `@ExceptionHandler(IllegalArgumentException::class)` clause that returns 400 with `{ "message": e.message }`. Bean-validation on DTOs (`@NotBlank`, `@NotNull`, etc.) continues to be used wherever applicable; service-level checks above use `IllegalArgumentException`.
 
 ---
 
@@ -266,8 +278,8 @@ frontend/src/
 ```
 
 NavBar additions (in `frontend/src/components/layout/NavBar.tsx`):
-- `회의실` link → `/bookings` for all authenticated users.
-- For ADMIN, an additional `회의실 관리` link under the existing admin section → `/admin/rooms`.
+- `회의실` link → `/bookings`. Place it in the always-visible link group alongside `직원` and `프로젝트`.
+- For ADMIN, `회의실 관리` → `/admin/rooms`. Add it inside the existing `{isAdmin && (<>...</>)}` block alongside `할당`, `스킬`, `대시보드`. Do NOT introduce a new admin-only section — match the existing inline pattern.
 
 ### 8.1 Calendar grid implementation notes
 
@@ -307,12 +319,13 @@ React Query defaults: `staleTime: 60_000`. On mutation success, invalidate `useB
 
 | Trigger | Exception (backend) | HTTP | Frontend handling |
 |---|---|---|---|
-| EXCLUDE constraint violation | `BookingConflictException` | **409** | Toast, modal stays open |
-| Non-host non-admin modifies/deletes | `ForbiddenException` | 403 | Toast, modal closes |
-| `end_at <= start_at` | `ValidationException` | 400 | Inline form error |
-| Attendee employee_id missing | `ValidationException` | 400 | Inline form error, list missing IDs |
-| Booking inactive room | `ValidationException` | 400 | Inline form error |
-| Unknown booking/room id | `NotFoundException` | 404 | Toast, navigate back |
+| EXCLUDE constraint violation | `ConflictException` (existing) | **409** | Toast, modal stays open |
+| Non-host non-admin modifies/deletes | `ForbiddenException` (existing) | 403 | Toast, modal closes |
+| `end_at <= start_at` | `IllegalArgumentException` (new handler in `GlobalExceptionHandler`) | 400 | Inline form error |
+| Attendee employee_id missing | `IllegalArgumentException` | 400 | Inline form error, list missing IDs |
+| Booking inactive room | `IllegalArgumentException` | 400 | Inline form error |
+| DTO bean-validation (e.g. `@NotBlank title`) | `MethodArgumentNotValidException` (existing) | 400 | Inline form error per field |
+| Unknown booking/room id | `NotFoundException` (existing) | 404 | Toast, navigate back |
 | Missing/expired JWT | (existing) | 401 | Existing axios interceptor → login |
 
 Concerns explicitly **not** treated as errors:
