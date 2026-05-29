@@ -97,8 +97,8 @@ These decisions are settled and should not be revisited during implementation wi
 | created_at, updated_at | timestamptz | |
 
 Constraints:
-- `CHECK (end_at > start_at)`
-- `EXCLUDE USING gist (room_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&)` — **the core invariant**
+- `CHECK (end_at > start_at)` (constraint name: `room_bookings_end_after_start`)
+- `CONSTRAINT room_bookings_no_overlap EXCLUDE USING gist (room_id WITH =, tstzrange(start_at, end_at, '[)') WITH &&)` — **the core invariant**; the constraint name is referenced by `BookingService` (see §7.2) to distinguish booking conflicts from unrelated DB violations
 - Indexes: `(room_id, start_at)`, `(host_id)`
 
 Note: `[)` is the half-open range. Two bookings touching back-to-back (one ends at 15:00, next starts at 15:00) are allowed.
@@ -341,7 +341,7 @@ Concerns explicitly **not** treated as errors:
 ### 10.1 Backend tests (`backend/src/test/.../api/room/`)
 
 **`RoomControllerTest`**
-- ADMIN-only matrix on POST/PUT/DELETE (200/201/204 vs 403).
+- ADMIN-only matrix on POST/PATCH/DELETE (200/201/204 vs 403).
 - `GET /api/rooms` excludes `is_active=false` by default; `?active=false` lists deactivated.
 - Soft delete preserves the row.
 
