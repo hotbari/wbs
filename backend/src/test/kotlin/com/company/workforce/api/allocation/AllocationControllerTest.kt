@@ -2,7 +2,6 @@ package com.company.workforce.api.allocation
 
 import com.company.workforce.IntegrationTestBase
 import com.company.workforce.domain.allocation.ProjectAssignmentRepository
-import com.company.workforce.domain.auth.RefreshTokenRepository
 import com.company.workforce.domain.employee.EmployeeRepository
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
@@ -30,17 +29,13 @@ class AllocationControllerTest : IntegrationTestBase() {
     @Autowired lateinit var employeeRepository: EmployeeRepository
     @Autowired lateinit var userRepository: UserRepository
     @Autowired lateinit var passwordEncoder: PasswordEncoder
-    @Autowired lateinit var refreshTokenRepository: RefreshTokenRepository
 
     private lateinit var adminToken: String
     private lateinit var employeeId: UUID
 
     @BeforeEach
     fun setup() {
-        assignmentRepository.deleteAll()
-        refreshTokenRepository.deleteAll()
-        userRepository.deleteAll()
-        employeeRepository.deleteAll()
+        cleanDatabase()
 
         adminToken = createAdminAndGetToken()
 

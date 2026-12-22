@@ -1,16 +1,7 @@
 package com.company.workforce.api.room
 
 import com.company.workforce.IntegrationTestBase
-import com.company.workforce.domain.allocation.ProjectAssignmentRepository
-import com.company.workforce.domain.auth.RefreshTokenRepository
 import com.company.workforce.domain.employee.EmployeeRepository
-import com.company.workforce.domain.project.PhaseRepository
-import com.company.workforce.domain.project.ProjectRepository
-import com.company.workforce.domain.project.ProjectTaskRepository
-import com.company.workforce.domain.project.TaskCommentRepository
-import com.company.workforce.domain.room.MeetingRoomRepository
-import com.company.workforce.domain.room.RoomBookingRepository
-import com.company.workforce.domain.skill.EmployeeSkillRepository
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -30,18 +21,9 @@ class BookingControllerTest : IntegrationTestBase() {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var om: ObjectMapper
-    @Autowired lateinit var roomRepo: MeetingRoomRepository
-    @Autowired lateinit var bookingRepo: RoomBookingRepository
     @Autowired lateinit var employeeRepo: EmployeeRepository
     @Autowired lateinit var userRepo: UserRepository
     @Autowired lateinit var passwordEncoder: PasswordEncoder
-    @Autowired lateinit var refreshTokenRepo: RefreshTokenRepository
-    @Autowired lateinit var taskCommentRepo: TaskCommentRepository
-    @Autowired lateinit var projectTaskRepo: ProjectTaskRepository
-    @Autowired lateinit var phaseRepo: PhaseRepository
-    @Autowired lateinit var assignmentRepo: ProjectAssignmentRepository
-    @Autowired lateinit var projectRepo: ProjectRepository
-    @Autowired lateinit var employeeSkillRepo: EmployeeSkillRepository
 
     lateinit var adminToken: String
     lateinit var hostToken: String
@@ -51,10 +33,7 @@ class BookingControllerTest : IntegrationTestBase() {
 
     @BeforeEach
     fun setup() {
-        refreshTokenRepo.deleteAll(); taskCommentRepo.deleteAll(); projectTaskRepo.deleteAll()
-        phaseRepo.deleteAll(); assignmentRepo.deleteAll(); projectRepo.deleteAll()
-        employeeSkillRepo.deleteAll(); bookingRepo.deleteAll(); roomRepo.deleteAll()
-        userRepo.deleteAll(); employeeRepo.deleteAll()
+        cleanDatabase()
 
         val adminEmp = createEmployee(employeeRepo, email = "admin@test.com")
         createUser(userRepo, passwordEncoder, adminEmp.id, email = "admin@test.com", role = UserRole.ADMIN)

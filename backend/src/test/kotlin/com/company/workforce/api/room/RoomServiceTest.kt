@@ -19,7 +19,7 @@ class RoomServiceTest : IntegrationTestBase() {
     @Autowired lateinit var repo: MeetingRoomRepository
 
     @BeforeEach
-    fun setup() { repo.deleteAll() }
+    fun setup() { cleanDatabase() }
 
     @Test
     fun `create returns a stored room`() {

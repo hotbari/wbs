@@ -1,7 +1,6 @@
 package com.company.workforce.api.employee
 
 import com.company.workforce.IntegrationTestBase
-import com.company.workforce.domain.auth.RefreshTokenRepository
 import com.company.workforce.domain.employee.EmployeeRepository
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
@@ -27,15 +26,12 @@ class EmployeeControllerTest : IntegrationTestBase() {
     @Autowired lateinit var employeeRepository: EmployeeRepository
     @Autowired lateinit var userRepository: UserRepository
     @Autowired lateinit var passwordEncoder: PasswordEncoder
-    @Autowired lateinit var refreshTokenRepository: RefreshTokenRepository
 
     private lateinit var adminToken: String
 
     @BeforeEach
     fun setup() {
-        refreshTokenRepository.deleteAll()
-        userRepository.deleteAll()
-        employeeRepository.deleteAll()
+        cleanDatabase()
         adminToken = createAdminAndGetToken()
     }
 
