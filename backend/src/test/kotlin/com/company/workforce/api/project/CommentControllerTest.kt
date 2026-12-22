@@ -3,7 +3,6 @@ package com.company.workforce.api.project
 import com.company.workforce.IntegrationTestBase
 import com.company.workforce.domain.employee.EmployeeRepository
 import com.company.workforce.domain.project.*
-import com.company.workforce.domain.auth.RefreshTokenRepository
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -33,7 +32,6 @@ class CommentControllerTest : IntegrationTestBase() {
     @Autowired lateinit var employeeRepository: EmployeeRepository
     @Autowired lateinit var userRepository: UserRepository
     @Autowired lateinit var passwordEncoder: PasswordEncoder
-    @Autowired lateinit var refreshTokenRepository: RefreshTokenRepository
 
     private lateinit var adminToken: String
     private lateinit var employeeToken: String
@@ -42,13 +40,7 @@ class CommentControllerTest : IntegrationTestBase() {
 
     @BeforeEach
     fun setup() {
-        refreshTokenRepository.deleteAll()
-        commentRepository.deleteAll()
-        taskRepository.deleteAll()
-        phaseRepository.deleteAll()
-        projectRepository.deleteAll()
-        userRepository.deleteAll()
-        employeeRepository.deleteAll()
+        cleanDatabase()
 
         val adminEmp = createEmployee(employeeRepository, email = "admin@test.com")
         val adminUser = createUser(userRepository, passwordEncoder, adminEmp.id, email = "admin@test.com", role = UserRole.ADMIN)

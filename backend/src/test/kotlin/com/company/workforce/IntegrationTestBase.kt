@@ -6,7 +6,9 @@ import com.company.workforce.domain.employee.EmploymentType
 import com.company.workforce.domain.user.User
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -37,6 +39,30 @@ abstract class IntegrationTestBase {
             registry.add("spring.datasource.url", postgres::getJdbcUrl)
             registry.add("spring.datasource.username", postgres::getUsername)
             registry.add("spring.datasource.password", postgres::getPassword)
+        }
+    }
+
+
+    @Autowired lateinit var jdbc: JdbcTemplate
+
+    /**
+     * 모든 업무 테이블을 비운다. Flyway 시드(V12·V13·V14)가 넣은 행도 함께 지운다.
+     *
+     * 테이블을 하나씩 deleteAll 하면 외래 키 삭제 순서를 테스트마다 맞춰야 하고,
+     * 마이그레이션이 테이블을 더할 때 조용히 깨진다. public 스키마의 테이블을 조회해
+     * CASCADE 로 한 번에 비운다.
+     */
+    protected fun cleanDatabase() {
+        val tables = jdbc.queryForObject(
+            """
+            SELECT string_agg(quote_ident(tablename), ', ')
+            FROM pg_tables
+            WHERE schemaname = 'public' AND tablename <> 'flyway_schema_history'
+            """.trimIndent(),
+            String::class.java
+        )
+        if (!tables.isNullOrBlank()) {
+            jdbc.execute("TRUNCATE TABLE $tables RESTART IDENTITY CASCADE")
         }
     }
 

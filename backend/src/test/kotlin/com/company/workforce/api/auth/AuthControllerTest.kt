@@ -27,8 +27,7 @@ class AuthControllerTest : IntegrationTestBase() {
 
     @BeforeEach
     fun setup() {
-        userRepository.deleteAll()
-        employeeRepository.deleteAll()
+        cleanDatabase()
         val emp = createEmployee(employeeRepository, email = "alice@test.com", fullName = "Alice")
         createUser(userRepository, passwordEncoder, emp.id, email = "alice@test.com", password = "Password1")
     }

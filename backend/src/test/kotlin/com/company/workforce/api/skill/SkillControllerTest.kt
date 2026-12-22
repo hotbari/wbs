@@ -1,10 +1,7 @@
 package com.company.workforce.api.skill
 
 import com.company.workforce.IntegrationTestBase
-import com.company.workforce.domain.auth.RefreshTokenRepository
 import com.company.workforce.domain.employee.EmployeeRepository
-import com.company.workforce.domain.skill.EmployeeSkillRepository
-import com.company.workforce.domain.skill.SkillRepository
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -26,22 +23,15 @@ class SkillControllerTest : IntegrationTestBase() {
 
     @Autowired lateinit var mvc: MockMvc
     @Autowired lateinit var objectMapper: ObjectMapper
-    @Autowired lateinit var skillRepository: SkillRepository
-    @Autowired lateinit var employeeSkillRepository: EmployeeSkillRepository
     @Autowired lateinit var employeeRepository: EmployeeRepository
     @Autowired lateinit var userRepository: UserRepository
     @Autowired lateinit var passwordEncoder: PasswordEncoder
-    @Autowired lateinit var refreshTokenRepository: RefreshTokenRepository
 
     private lateinit var adminToken: String
 
     @BeforeEach
     fun setup() {
-        employeeSkillRepository.deleteAll()
-        skillRepository.deleteAll()
-        refreshTokenRepository.deleteAll()
-        userRepository.deleteAll()
-        employeeRepository.deleteAll()
+        cleanDatabase()
         adminToken = createAdminAndGetToken(mvc, objectMapper, employeeRepository, userRepository, passwordEncoder)
     }
 

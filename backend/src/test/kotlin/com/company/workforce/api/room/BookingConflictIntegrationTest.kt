@@ -4,12 +4,8 @@ import com.company.workforce.IntegrationTestBase
 import com.company.workforce.api.common.ConflictException
 import com.company.workforce.api.room.dto.CreateBookingRequest
 import com.company.workforce.api.room.dto.CreateRoomRequest
-import com.company.workforce.domain.auth.RefreshTokenRepository
 import com.company.workforce.domain.employee.EmployeeRepository
 import com.company.workforce.domain.project.*
-import com.company.workforce.domain.allocation.ProjectAssignmentRepository
-import com.company.workforce.domain.skill.EmployeeSkillRepository
-import com.company.workforce.domain.room.MeetingRoomRepository
 import com.company.workforce.domain.room.RoomBookingRepository
 import com.company.workforce.domain.user.UserRepository
 import com.company.workforce.domain.user.UserRole
@@ -29,17 +25,9 @@ class BookingConflictIntegrationTest : IntegrationTestBase() {
     @Autowired lateinit var rooms: RoomService
     @Autowired lateinit var bookings: BookingService
     @Autowired lateinit var bookingRepo: RoomBookingRepository
-    @Autowired lateinit var roomRepo: MeetingRoomRepository
     @Autowired lateinit var employeeRepo: EmployeeRepository
     @Autowired lateinit var userRepo: UserRepository
     @Autowired lateinit var passwordEncoder: PasswordEncoder
-    @Autowired lateinit var refreshTokenRepo: RefreshTokenRepository
-    @Autowired lateinit var taskCommentRepo: TaskCommentRepository
-    @Autowired lateinit var projectTaskRepo: ProjectTaskRepository
-    @Autowired lateinit var phaseRepo: PhaseRepository
-    @Autowired lateinit var assignmentRepo: ProjectAssignmentRepository
-    @Autowired lateinit var projectRepo: ProjectRepository
-    @Autowired lateinit var employeeSkillRepo: EmployeeSkillRepository
 
     lateinit var roomA: UUID
     lateinit var roomB: UUID
@@ -47,10 +35,7 @@ class BookingConflictIntegrationTest : IntegrationTestBase() {
 
     @BeforeEach
     fun setup() {
-        refreshTokenRepo.deleteAll(); taskCommentRepo.deleteAll(); projectTaskRepo.deleteAll()
-        phaseRepo.deleteAll(); assignmentRepo.deleteAll(); projectRepo.deleteAll()
-        employeeSkillRepo.deleteAll(); bookingRepo.deleteAll(); roomRepo.deleteAll()
-        userRepo.deleteAll(); employeeRepo.deleteAll()
+        cleanDatabase()
 
         val host = createEmployee(employeeRepo, email = "host@test.com")
         createUser(userRepo, passwordEncoder, host.id, email = "host@test.com", role = UserRole.EMPLOYEE)
