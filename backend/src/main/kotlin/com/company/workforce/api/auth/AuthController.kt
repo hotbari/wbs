@@ -20,15 +20,20 @@ class AuthController(
     @PostMapping("/login")
     fun login(@Valid @RequestBody request: LoginRequest, response: HttpServletResponse): LoginResponse {
         val (loginResponse, rawRefresh) = authService.login(request)
-        response.addCookie(Cookie("refreshToken", rawRefresh).apply {
-            isHttpOnly = true; secure = false; path = "/api/auth/refresh"; maxAge = 7 * 24 * 60 * 60
-        })
+        response.addCookie(refreshCookie(rawRefresh))
         return loginResponse
     }
 
     @PostMapping("/refresh")
     fun refresh(@CookieValue("refreshToken") rawToken: String, response: HttpServletResponse): Map<String, String> {
-        return mapOf("accessToken" to authService.refresh(rawToken))
+        // 재발급 때마다 토큰을 회전시키므로, 새 원본 토큰을 쿠키로 다시 내려줘야 다음 재발급이 된다.
+        val (accessToken, rawRefresh) = authService.refresh(rawToken)
+        response.addCookie(refreshCookie(rawRefresh))
+        return mapOf("accessToken" to accessToken)
+    }
+
+    private fun refreshCookie(rawRefresh: String) = Cookie("refreshToken", rawRefresh).apply {
+        isHttpOnly = true; secure = false; path = "/api/auth/refresh"; maxAge = 7 * 24 * 60 * 60
     }
 
     @PostMapping("/logout")

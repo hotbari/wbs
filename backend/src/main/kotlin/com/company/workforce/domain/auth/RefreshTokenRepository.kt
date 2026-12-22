@@ -7,7 +7,7 @@ import org.springframework.transaction.annotation.Transactional
 import java.util.UUID
 
 interface RefreshTokenRepository : JpaRepository<RefreshToken, UUID> {
-    fun findByTokenHash(tokenHash: String): RefreshToken?
+    fun findBySelector(selector: String): RefreshToken?
 
     @Modifying
     @Transactional

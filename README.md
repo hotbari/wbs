@@ -15,8 +15,8 @@ Kotlin + Spring Boot 백엔드와 Next.js 프런트엔드, PostgreSQL로 구성�
 | 커밋 | 102 |
 | 도메인 엔티티 | 12개 |
 | REST 엔드포인트 | 52개 (GET 20 / POST 13 / PATCH 9 / DELETE 10) |
-| Flyway 마이그레이션 | V1~V14 |
-| 테스트 케이스 | 백엔드 67개(16개 클래스) + E2E 25개(6개 스펙) = **92개** |
+| Flyway 마이그레이션 | V1~V15 |
+| 테스트 케이스 | 백엔드 **70**개(16개 클래스) + E2E 25개(6개 스펙) = **95개** · `./gradlew test` 전부 통과 |
 
 배포 환경은 없다. 로컬에서 `docker compose up`으로 전 스택이 기동된다.
 
@@ -139,21 +139,35 @@ abstract class IntegrationTestBase {
 
 운영 스키마는 Flyway가 단일 소스다. `ddl-auto`는 `validate`로 두어 **엔티티와 실제 스키마가 어긋나면 기동 자체가 실패**하게 했다.
 
-### 4. 리프레시 토큰은 회전시키고, 평문으로 저장하지 않는다
+### 4. 리프레시 토큰은 회전시키고, 재사용을 탈취 신호로 본다
 
 - 액세스 토큰 15분, 리프레시 토큰 7일
-- 리프레시 토큰은 `httpOnly` 쿠키로 내려가고, 경로를 `/api/auth/refresh`로 제한해 다른 요청에는 실려 가지 않게 했다
-- DB에는 평문이 아니라 **bcrypt 해시로 저장**한다. 유출돼도 토큰 자체를 복원할 수 없다
-- 재발급 때마다 기존 토큰을 `revoked` 처리하고 새 토큰을 발급한다(rotation)
-- 로그아웃 시 해당 사용자의 리프레시 토큰을 한 번의 UPDATE로 일괄 무효화한다
+- 리프레시 토큰은 `httpOnly` 쿠키로 내려가고, 경로를 `/api/auth/refresh`로 제한해 다른 요청에는 실려 가지 않는다
+- 재발급 때마다 기존 토큰을 폐기하고 새 토큰을 발급해 쿠키로 돌려준다(rotation)
+- **이미 회전된 토큰이 다시 들어오면 그 계정의 리프레시 토큰 계열 전체를 무효화한다**
+
+정상 사용자는 같은 토큰을 두 번 쓸 일이 없다. 두 번 쓰였다는 건 사본이 존재한다는 뜻인데, 들어온 쪽이 사용자인지 공격자인지 구분할 방법이 없다. 그래서 그 계정의 세션 계열 전체를 끊고 재로그인을 요구하는 쪽을 택했다.
+
+#### 조회용 selector 를 따로 둔 이유
+
+bcrypt 해시는 같은 입력이라도 매번 결과가 달라서 **해시로는 행을 찾을 수 없다.** 그래서 원본 토큰을 `"<selector>.<secret>"` 으로 나눈다.
+
+| 부분 | 저장 형태 | 역할 |
+|---|---|---|
+| `selector` | 평문 (UNIQUE 인덱스) | 행 하나를 찾는다 |
+| `secret` | bcrypt 해시 | 검증한다. DB가 유출돼도 복원 불가 |
+
+이 구조가 두 가지를 동시에 해결한다.
+
+- **조회가 상수 시간이 된다.** selector 로 한 행만 찾아 bcrypt 비교를 1회만 한다.
+- **재사용 탐지가 가능해진다.** 폐기된 행도 selector 로 찾을 수 있다. 활성 토큰만 훑는 방식으로는 폐기된 토큰이 조회 대상에서 빠져 "모르는 토큰"과 "이미 쓴 토큰"을 구분할 수 없다.
+
+계열 무효화는 `UPDATE` 한 번으로 처리하고, 직후에 던지는 `UnauthorizedException` 이 그 `UPDATE` 를 되돌리지 않도록 `noRollbackFor` 를 건다. 이것을 빠뜨리면 무효화가 롤백돼 탐지가 무력화된다.
 
 ```kotlin
-@Modifying
-@Query("UPDATE RefreshToken rt SET rt.revoked = true WHERE rt.userId = :userId")
-fun revokeAllByUserId(userId: UUID): Int
+@Transactional(noRollbackFor = [UnauthorizedException::class])
+fun refresh(rawToken: String): Pair<String, String> { /* ... */ }
 ```
-
-bcrypt 해시는 같은 입력이라도 매번 결과가 달라서 해시로 조회할 수 없다. 그래서 현재 구현은 활성 토큰을 모두 불러와 순회 비교한다 — **이 선택의 비용은 아래 '알려진 제약'에 적어 뒀다.**
 
 ### 5. 캘린더는 라이브러리 없이 직접 구현했다
 
@@ -170,7 +184,7 @@ bcrypt 해시는 같은 입력이라도 매번 결과가 달라서 해시로 조
 ## 테스트
 
 ```
-backend/src/test/kotlin/   67 케이스 / 16 클래스
+backend/src/test/kotlin/   70 케이스 / 16 클래스
 ├─ BookingConflictIntegrationTest     10   중복·연속·분리 구간, 권한, 비활성 회의실
 ├─ BookingControllerTest               7
 ├─ RoomControllerTest                  6
@@ -179,7 +193,8 @@ backend/src/test/kotlin/   67 케이스 / 16 클래스
 ├─ SkillControllerTest                 5
 ├─ EmployeeControllerTest / RoomServiceTest / TaskControllerTest   각 4
 ├─ AllocationControllerTest / PhaseControllerTest / SidebarControllerTest   각 3
-├─ AdminControllerTest / AuthControllerTest / JwtTokenProviderTest   각 2
+├─ AuthControllerTest                  5   로그인, 토큰 회전, 재사용 탐지
+├─ AdminControllerTest / JwtTokenProviderTest   각 2
 └─ RoomBookingCascadeTest              1   예약 삭제 시 참석자 연쇄 삭제
 
 frontend/e2e/              25 케이스 / 6 스펙
@@ -206,7 +221,7 @@ docker compose up -d
 # db        localhost:5432
 ```
 
-Flyway가 기동 시 V1~V14를 적용한다. V13이 한국어 샘플 데이터(구성원 20명, 프로젝트·업무·스킬)를, V14가 샘플 회의실 3개를 넣는다.
+Flyway가 기동 시 V1~V15를 적용한다. V13이 한국어 샘플 데이터(구성원 20명, 프로젝트·업무·스킬)를, V14가 샘플 회의실 3개를 넣는다.
 
 ### 로컬 개발
 
@@ -329,13 +344,11 @@ GET    /api/admin/dashboard                            ADMIN, 평균 가동률·
 
 구현하면서 확인했지만 아직 해결하지 않은 것들이다. 설계 문서에 적어 둔 내용과 실제 구현이 어긋나는 지점도 함께 적는다.
 
-### 인증 — 우선순위 높음
+### 인증
 
-1. **리프레시가 로그인당 한 번만 동작한다.** `/api/auth/refresh`가 서버 쪽에서는 토큰을 회전시키지만(기존 토큰 `revoked`, 새 토큰 저장), **새 원본 토큰을 응답으로 내려보내지 않는다.** 쿠키가 갱신되지 않으므로 두 번째 재발급 요청은 이미 폐기된 토큰을 들고 와 401을 받는다. 컨트롤러에서 새 토큰을 쿠키로 다시 내려야 한다.
-
-2. **재사용 탐지가 설계 문서에만 있고 구현되지 않았다.** 설계(`2026-03-20-workforce-allocation-design.md`)에는 "이미 회전된 토큰이 다시 쓰이면 탈취로 보고 해당 사용자의 토큰 계열 전체를 무효화한다"고 적었지만, 현재 코드는 폐기된 토큰에 대해 단순히 401만 반환한다. 전체 무효화 로직이 없다.
-
-3. **재발급 시 활성 토큰을 전부 순회한다.** bcrypt 해시로는 조회가 불가능해 `findAll()` 후 하나씩 `matches()`를 돌린다. bcrypt는 의도적으로 느리므로 활성 토큰이 늘어나면 재발급 지연이 선형으로 증가한다. 토큰에 조회용 식별자를 함께 담아 후보를 1건으로 좁히는 방식으로 바꿔야 한다. (`findByTokenHash`가 리포지토리에 남아 있지만 같은 이유로 쓰이지 않는 죽은 코드다.)
+- **리프레시 토큰은 회전되므로 클라이언트가 항상 최신 쿠키를 들고 있어야 한다.** 재발급 응답의 `Set-Cookie` 를 무시하는 클라이언트는 다음 재발급에서 401을 받는다.
+- **V15 적용 시 기존 리프레시 토큰이 전부 삭제된다.** bcrypt 해시에서 selector 를 복원할 수 없어 기존 행을 이전할 수 없다. 배포 후 전 사용자가 한 번 재로그인해야 한다. 액세스 토큰은 15분 뒤 만료되므로 그 외 영향은 없다.
+- 재사용 탐지가 걸리면 해당 계정의 **모든 기기** 세션이 끊긴다. 기기별로 끊고 싶다면 토큰 계열(family) 식별자를 따로 두어야 한다.
 
 ### 그 외
 
@@ -343,7 +356,6 @@ GET    /api/admin/dashboard                            ADMIN, 평균 가동률·
 - **단일 타임존 가정.** 모든 시각을 `timestamptz`로 저장하되 UI는 `Asia/Seoul` 고정이다(설계 결정 D6). 다지역 운영 시 재설계가 필요하다.
 - **알림 없음.** 예약 생성·변경·시작 알림은 별도 하위 과제로 분리했고 구현하지 않았다(설계 결정 D7).
 - **테스트 컨테이너는 PostgreSQL 16, Compose는 17이다.** 사용 중인 기능 범위에서는 차이가 없으나 버전을 맞추는 편이 낫다.
-- **`frontend/playwright-report/`가 저장소에 포함돼 있다.** 테스트 산출물이므로 제거 대상이다. 이것 때문에 저장소 주 언어가 Kotlin이 아닌 HTML로 집계된다.
 
 ---
 
