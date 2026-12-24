@@ -17,6 +17,7 @@ class ProjectTask(
     var assigneeId: UUID? = null,
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType::class)
+    @Column(columnDefinition = "task_status")
     var status: TaskStatus = TaskStatus.TODO,
     var progressPercent: Int = 0,
     var dueDate: LocalDate? = null,

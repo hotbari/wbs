@@ -15,6 +15,7 @@ class Project(
     var description: String? = null,
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType::class)
+    @Column(columnDefinition = "project_status")
     var status: ProjectStatus = ProjectStatus.ACTIVE,
     var startDate: LocalDate,
     var endDate: LocalDate? = null,
