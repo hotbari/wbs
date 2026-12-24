@@ -16,7 +16,7 @@ Kotlin + Spring Boot 백엔드와 Next.js 프런트엔드, PostgreSQL로 구성�
 | 도메인 엔티티 | 12개 |
 | REST 엔드포인트 | 52개 (GET 20 / POST 13 / PATCH 9 / DELETE 10) |
 | Flyway 마이그레이션 | V1~V15 |
-| 테스트 케이스 | 백엔드 **70**개(16개 클래스) + E2E 25개(6개 스펙) = **95개** · `./gradlew test` 전부 통과 |
+| 테스트 케이스 | 백엔드 **71**개(17개 클래스) + E2E **25**개(6개 스펙) = **96개** · 전부 통과 |
 
 배포 환경은 없다. 로컬에서 `docker compose up`으로 전 스택이 기동된다.
 
@@ -139,6 +139,13 @@ abstract class IntegrationTestBase {
 
 운영 스키마는 Flyway가 단일 소스다. `ddl-auto`는 `validate`로 두어 **엔티티와 실제 스키마가 어긋나면 기동 자체가 실패**하게 했다.
 
+다만 위 테스트 베이스는 `ddl-auto` 를 `none` 으로 덮는다. 테스트마다 검증을 돌릴 이유가 없기 때문인데, 그 탓에 **매핑이 어긋나도
+통합 테스트는 전부 통과하고 실제 기동만 막히는 사각지대**가 생긴다. 실제로 그 사각지대에서 PostgreSQL 명명 enum 매핑이 어긋나
+있었다 — `@JdbcType(PostgreSQLEnumJdbcType::class)` 를 쓰면서 타입 이름을 적어 두지 않으면 Hibernate 는 코틀린 enum 클래스
+이름을 소문자로 바꾼 것을 DB 타입 이름으로 기대한다(`EmploymentType` → `employmenttype`). 마이그레이션이 지은 이름은
+`employment_type` 이라 `validate` 가 기동을 막았다. 다섯 컬럼 전부 `@Column(columnDefinition = "...")` 으로 실제 타입 이름을
+적고, `SchemaValidationTest` 하나만 `validate` 로 컨텍스트를 띄워 이 사각지대를 덮었다.
+
 ### 4. 리프레시 토큰은 회전시키고, 재사용을 탈취 신호로 본다
 
 - 액세스 토큰 15분, 리프레시 토큰 7일
@@ -184,7 +191,7 @@ fun refresh(rawToken: String): Pair<String, String> { /* ... */ }
 ## 테스트
 
 ```
-backend/src/test/kotlin/   70 케이스 / 16 클래스
+backend/src/test/kotlin/   71 케이스 / 17 클래스
 ├─ BookingConflictIntegrationTest     10   중복·연속·분리 구간, 권한, 비활성 회의실
 ├─ BookingControllerTest               7
 ├─ RoomControllerTest                  6
@@ -195,17 +202,24 @@ backend/src/test/kotlin/   70 케이스 / 16 클래스
 ├─ AllocationControllerTest / PhaseControllerTest / SidebarControllerTest   각 3
 ├─ AuthControllerTest                  5   로그인, 토큰 회전, 재사용 탐지
 ├─ AdminControllerTest / JwtTokenProviderTest   각 2
-└─ RoomBookingCascadeTest              1   예약 삭제 시 참석자 연쇄 삭제
+├─ RoomBookingCascadeTest              1   예약 삭제 시 참석자 연쇄 삭제
+└─ SchemaValidationTest                1   엔티티 매핑 ↔ 마이그레이션 스키마 대조
 
 frontend/e2e/              25 케이스 / 6 스펙
 └─ projects 7 · auth 5 · employees 5 · admin 4 · navigation 3 · bookings 1
 ```
 
+E2E 는 로그인 상태를 `auth.setup.ts` 가 한 번 만들어 파일로 저장하고, 나머지 스펙이 그 상태를 재사용한다. 매 테스트마다
+로그인 화면을 거치지 않아도 된다. 로그인 자체를 검사하는 `auth.spec.ts` 만 저장된 상태를 버리고 빈 세션으로 돈다.
+
+시드 계정은 `e2e/accounts.ts` 한 곳에 둔다. 마이그레이션이 시드를 갈아엎을 때 스펙 다섯 개를 따라 고치지 않아도 되게 하기
+위해서다.
+
 실행:
 
 ```bash
 cd backend && ./gradlew test      # Docker 필요 (Testcontainers)
-cd frontend && npx playwright test
+cd frontend && npx playwright test   # 앱이 :3000 에 떠 있어야 한다
 ```
 
 ---

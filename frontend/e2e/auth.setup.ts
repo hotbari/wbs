@@ -1,11 +1,12 @@
 import { test as setup, expect } from "@playwright/test";
+import { ADMIN } from "./accounts";
 
 const adminAuthFile = "e2e/.auth/admin.json";
 
 setup("authenticate as admin", async ({ page }) => {
   await page.goto("/login");
-  await page.getByPlaceholder("you@company.com").fill("dohyun.kim@company.com");
-  await page.getByPlaceholder("••••••••").fill("password");
+  await page.getByPlaceholder("you@company.com").fill(ADMIN.email);
+  await page.getByPlaceholder("••••••••").fill(ADMIN.password);
   await page.getByRole("button", { name: "로그인" }).click();
 
   // Wait for redirect and page to fully load
