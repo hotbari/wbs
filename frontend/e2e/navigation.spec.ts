@@ -1,39 +1,43 @@
 import { test, expect } from "@playwright/test";
 
+// "회의실" 과 "회의실 관리" 가 같은 내비게이션에 함께 있으므로 이름을 정확히 일치시킨다.
+function navLink(page: import("@playwright/test").Page, name: string) {
+  return page.locator("nav").getByRole("link", { name, exact: true });
+}
+
 test.describe("Navigation", () => {
   test("navbar shows all admin links", async ({ page }) => {
     await page.goto("/employees");
-    const nav = page.locator("nav");
 
-    await expect(nav.getByText("Employees")).toBeVisible();
-    await expect(nav.getByText("Projects")).toBeVisible();
-    await expect(nav.getByText("Allocations")).toBeVisible();
-    await expect(nav.getByText("Skills")).toBeVisible();
-    await expect(nav.getByText("Dashboard")).toBeVisible();
+    await expect(navLink(page, "직원")).toBeVisible();
+    await expect(navLink(page, "프로젝트")).toBeVisible();
+    await expect(navLink(page, "할당")).toBeVisible();
+    await expect(navLink(page, "스킬")).toBeVisible();
+    await expect(navLink(page, "대시보드")).toBeVisible();
   });
 
   test("can navigate between pages", async ({ page }) => {
     await page.goto("/employees");
 
     // Go to Projects
-    await page.locator("nav").getByText("Projects").click();
+    await navLink(page, "프로젝트").click();
     await expect(page).toHaveURL(/\/projects/);
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "프로젝트" })).toBeVisible();
 
     // Go to Skills
-    await page.locator("nav").getByText("Skills").click();
+    await navLink(page, "스킬").click();
     await expect(page).toHaveURL(/\/admin\/skills/);
 
     // Go to Dashboard
-    await page.locator("nav").getByText("Dashboard").click();
+    await navLink(page, "대시보드").click();
     await expect(page).toHaveURL(/\/admin\/dashboard/);
 
     // Go to Allocations
-    await page.locator("nav").getByText("Allocations").click();
+    await navLink(page, "할당").click();
     await expect(page).toHaveURL(/\/admin\/allocations/);
 
     // Go back to Employees
-    await page.locator("nav").getByText("Employees").click();
+    await navLink(page, "직원").click();
     await expect(page).toHaveURL(/\/employees/);
   });
 

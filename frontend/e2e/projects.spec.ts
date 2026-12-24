@@ -2,23 +2,47 @@ import { test, expect } from "@playwright/test";
 
 async function createProject(page: import("@playwright/test").Page, name: string) {
   await page.goto("/admin/projects/new");
-  await expect(page.getByRole("heading", { name: "New Project" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "새 프로젝트" })).toBeVisible();
   await page.locator("input:not([type])").first().fill(name);
   await page.locator("input[type='date']").first().fill("2024-06-01");
-  await page.getByRole("button", { name: /create project/i }).click();
+  await page.getByRole("button", { name: "프로젝트 생성" }).click();
   await page.waitForURL(/\/projects\/.+/, { timeout: 15000 });
+}
+
+// 날짜 입력을 페이즈 추가 폼 안으로 좁힌다. 페이즈 이름 칸이 같은 그리드에 있다.
+function phaseDateInputs(page: import("@playwright/test").Page) {
+  return page
+    .locator("div.grid")
+    .filter({ has: page.getByPlaceholder("페이즈 이름") })
+    .locator("input[type='date']");
+}
+
+async function addPhase(page: import("@playwright/test").Page, phaseName: string) {
+  await page.getByRole("link", { name: "수정" }).click();
+  await expect(page).toHaveURL(/\/edit/);
+  await expect(page.getByRole("button", { name: "페이즈 추가" })).toBeVisible({ timeout: 15000 });
+
+  await page.getByPlaceholder("페이즈 이름").fill(phaseName);
+  const dateInputs = phaseDateInputs(page);
+  await dateInputs.nth(0).fill("2024-06-01");
+  await dateInputs.nth(1).fill("2024-07-01");
+  await page.getByRole("button", { name: "페이즈 추가" }).click();
+
+  await expect(page.getByText(phaseName)).toBeVisible({ timeout: 15000 });
 }
 
 test.describe("Projects", () => {
   test("shows projects list page", async ({ page }) => {
     await page.goto("/projects");
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "프로젝트" })).toBeVisible();
   });
 
-  test("shows status filter dropdown", async ({ page }) => {
+  // 상태 필터는 드롭다운이 아니라 분할 버튼 그룹이다.
+  test("shows status filter", async ({ page }) => {
     await page.goto("/projects");
-    const filter = page.locator("select");
-    await expect(filter).toBeVisible();
+    for (const label of ["전체", "진행 중", "완료", "보관됨"]) {
+      await expect(page.getByRole("button", { name: label, exact: true })).toBeVisible();
+    }
   });
 
   test("admin can create a new project", async ({ page }) => {
@@ -31,49 +55,29 @@ test.describe("Projects", () => {
     const projectName = `E2E Detail ${Date.now()}`;
     await createProject(page, projectName);
     await expect(page.getByText(projectName)).toBeVisible();
-    await expect(page.getByText("No phases yet.")).toBeVisible();
+    await expect(page.getByText("페이즈가 없습니다")).toBeVisible();
   });
 
   test("admin can add a phase to project", async ({ page }) => {
     const projectName = `E2E Phase ${Date.now()}`;
     await createProject(page, projectName);
-
-    await page.getByRole("link", { name: "Edit" }).click();
-    await expect(page).toHaveURL(/\/edit/);
-    await expect(page.getByRole("button", { name: "Add Phase" })).toBeVisible({ timeout: 15000 });
-
-    await page.getByPlaceholder("Phase name").fill("Design Phase");
-    const dateInputs = page.locator(".bg-gray-50 input[type='date']");
-    await dateInputs.nth(0).fill("2024-06-01");
-    await dateInputs.nth(1).fill("2024-07-01");
-    await page.getByRole("button", { name: "Add Phase" }).click();
-
-    await expect(page.getByText("Design Phase")).toBeVisible({ timeout: 15000 });
+    await addPhase(page, "설계 페이즈");
   });
 
   test("admin can add a task to a phase", async ({ page }) => {
     const projectName = `E2E Task ${Date.now()}`;
     await createProject(page, projectName);
-
-    await page.getByRole("link", { name: "Edit" }).click();
-    await expect(page).toHaveURL(/\/edit/);
-    await expect(page.getByRole("button", { name: "Add Phase" })).toBeVisible({ timeout: 15000 });
-
-    // Add a phase first
-    await page.getByPlaceholder("Phase name").fill("Dev Phase");
-    const dateInputs = page.locator(".bg-gray-50 input[type='date']");
-    await dateInputs.nth(0).fill("2024-06-01");
-    await dateInputs.nth(1).fill("2024-07-01");
-    await page.getByRole("button", { name: "Add Phase" }).click();
-    await expect(page.getByText("Dev Phase")).toBeVisible({ timeout: 15000 });
+    await addPhase(page, "개발 페이즈");
 
     // Add a task
-    await page.getByText("+ Task").click();
-    await page.getByPlaceholder("Task title").fill("Implement feature X");
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("button", { name: "업무 추가" }).click();
+    const newTaskForm = page.getByPlaceholder("업무 제목").locator("..");
+    await newTaskForm.getByPlaceholder("업무 제목").fill("기능 X 구현");
+    // 같은 화면의 "멤버 배정" 목록에도 직원마다 "추가" 버튼이 있으므로 업무 폼 안으로 좁힌다.
+    await newTaskForm.getByRole("button", { name: "추가", exact: true }).click();
 
-    // Task count should update from "0 tasks" to "1 tasks"
-    await expect(page.getByText("1 tasks")).toBeVisible({ timeout: 10000 });
+    // 업무 개수가 "0개 업무" 에서 "1개 업무" 로 바뀐다
+    await expect(page.getByText("1개 업무")).toBeVisible({ timeout: 10000 });
   });
 
   test("project appears on list after creation", async ({ page }) => {
@@ -85,7 +89,7 @@ test.describe("Projects", () => {
 
     // Go to list and verify it shows up (might need to scroll on paginated lists)
     await page.goto("/projects");
-    await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "프로젝트" })).toBeVisible();
     // The project list loads — at minimum it should have some project cards
     await expect(page.locator("a[href^='/projects/']").first()).toBeVisible({ timeout: 10000 });
   });

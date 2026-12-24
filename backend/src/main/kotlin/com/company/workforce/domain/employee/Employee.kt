@@ -19,6 +19,7 @@ class Employee(
     var grade: String? = null,
     @Enumerated(EnumType.STRING)
     @JdbcType(PostgreSQLEnumJdbcType::class)
+    @Column(columnDefinition = "employment_type")
     var employmentType: EmploymentType,
     var hiredAt: LocalDate,
     var isActive: Boolean = true
